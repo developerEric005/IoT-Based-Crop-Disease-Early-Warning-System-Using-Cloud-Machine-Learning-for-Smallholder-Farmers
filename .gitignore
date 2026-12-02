@@ -1,3 +1,5 @@
 venv/
 readings.db
 __pycache__/
+readings.db
+__pycache__/
