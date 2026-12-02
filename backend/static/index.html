@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Crop Watch</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&display=swap">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  :root { --bg:#fff; --panel:#fff; --line:#e4e4e7; --ink:#09090b; --mut:#71717a; --side:#fafafa; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:400 14px/1.5 Geist, system-ui, sans-serif; }
+  .app { min-height:100vh; }
+  aside { background:var(--side); border-right:1px solid var(--line); padding:18px 14px; position:sticky; top:0; height:100vh; }
+  .brand { font-weight:600; font-size:15px; padding:2px 10px 18px; }
+  .grp { font-size:12px; color:var(--mut); padding:10px 10px 4px; }
+  aside a { display:flex; gap:10px; align-items:center; padding:8px 10px; border-radius:8px; color:var(--ink); text-decoration:none; }
+  aside a:hover, aside a.on { background:#f0f0f2; }
+  aside svg { width:16px; height:16px; stroke:var(--mut); fill:none; stroke-width:1.6; }
+  .main { max-width:1200px; margin:0 auto; min-width:0; }
+  .top { display:flex; justify-content:space-between; align-items:center; padding:14px 22px; border-bottom:1px solid var(--line); }
+  .top b { font-weight:500; }
+  .st { display:flex; align-items:center; gap:7px; color:var(--mut); font-size:13px; }
+  .st i { width:8px; height:8px; border-radius:50%; background:var(--mut); }
+  .st.live i { background:#16a34a; } .st.stale i { background:#dc2626; }
+  .wrap { padding:22px; }
+  .alert { border:1px solid var(--line); border-left:3px solid #dc2626; padding:10px 14px; margin-bottom:18px; border-radius:6px; }
+  .kpis { display:grid; grid-template-columns:repeat(4,1fr); border:1px solid var(--line); border-radius:8px; overflow:hidden; }
+  .kpi { padding:14px 16px 0; } .kpi + .kpi { border-left:1px solid var(--line); }
+  .kpi small { color:var(--mut); } .kpi strong { display:block; font-size:28px; font-weight:600; margin:4px 0 12px; letter-spacing:-.02em; }
+  .kpi .d { border-top:1px solid var(--line); margin:0 -16px; padding:8px 16px; font-size:12.5px; color:var(--mut); }
+  .two { display:grid; grid-template-columns:1fr 1fr; gap:18px; margin-top:18px; }
+  .panel { border:1px solid var(--line); border-radius:8px; padding:16px; min-width:0; }
+  .panel h2 { font-size:15px; font-weight:600; margin:0; } .panel p { margin:2px 0 12px; color:var(--mut); font-size:13px; }
+  .cv { position:relative; height:230px; }
+  .tbl { margin-top:18px; border:1px solid var(--line); border-radius:8px; overflow:hidden; }
+  .tbl > header { padding:14px 16px; border-bottom:1px solid var(--line); }
+  .tbl h2 { margin:0; font-size:15px; font-weight:600; } .tbl header p { margin:2px 0 0; color:var(--mut); font-size:13px; }
+  .trow { display:grid; grid-template-columns:1.6fr 1fr 90px; gap:16px; align-items:center; padding:13px 16px; border-bottom:1px solid var(--line); }
+  .trow:last-child { border-bottom:0; }
+  .nm { font-weight:500; } .why { color:var(--mut); font-size:13px; } .act { font-size:13px; margin-top:2px; }
+  .meter { display:flex; align-items:center; gap:10px; } .meter b { font-weight:600; min-width:38px; text-align:right; }
+  .bar { flex:1; height:8px; background:#f0f0f2; border-radius:4px; overflow:hidden; }
+  .bar i { display:block; height:100%; width:0; background:#18181b; border-radius:4px; transition:width .5s; }
+  .badge { font-size:12px; padding:2px 10px; border-radius:999px; text-align:center; border:1px solid; }
+  .low { color:#15803d; background:#f0fdf4; border-color:#bbf7d0; }
+  .medium { color:#a16207; background:#fefce8; border-color:#fde68a; }
+  .high { color:#b91c1c; background:#fef2f2; border-color:#fecaca; }
+  .lv-high .bar i { background:#dc2626; } .lv-medium .bar i { background:#d97706; } .lv-low .bar i { background:#16a34a; }
+  .trow.lv-high { background:#fffafa; box-shadow:inset 3px 0 0 #dc2626; }
+  .trow.lv-medium { background:#fffdf5; box-shadow:inset 3px 0 0 #d97706; }
+  .kpi.lv-high { background:#fffafa; } .kpi.lv-high strong, .kpi.lv-high .d { color:#dc2626; }
+  .kpi.lv-medium { background:#fffdf5; } .kpi.lv-medium strong, .kpi.lv-medium .d { color:#b45309; }
+  .kpi.lv-low strong { color:#16a34a; }
+  .alert.lv-high { border-left-color:#dc2626; background:#fef2f2; color:#7f1d1d; }
+  .alert.lv-medium { border-left-color:#d97706; background:#fffbeb; color:#78350f; }
+  .msg { padding:50px 0; text-align:center; color:var(--mut); }
+  footer { color:var(--mut); font-size:12px; margin-top:16px; }
+  @media (max-width:900px) {
+    .kpis { grid-template-columns:1fr 1fr; } .kpi:nth-child(3) { border-left:0; } .kpi:nth-child(n+3) { border-top:1px solid var(--line); }
+    .two { grid-template-columns:1fr; } .trow { grid-template-columns:1fr; gap:8px; } .badge { justify-self:start; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="main">
+    <div class="top"><b id="overview">Dashboard</b><span id="st" class="st"><i></i><span>Connecting</span></span></div>
+    <div class="wrap">
+      <div id="msg" class="msg" hidden></div>
+      <div id="content" hidden>
+        <div id="alert" class="alert" hidden></div>
+        <div class="kpis">
+          <div class="kpi"><small>Air temperature</small><strong id="k1">-</strong><div class="d" id="d1"></div></div>
+          <div class="kpi"><small>Humidity</small><strong id="k2">-</strong><div class="d" id="d2"></div></div>
+          <div class="kpi"><small>Soil moisture</small><strong id="k3">-</strong><div class="d" id="d3"></div></div>
+          <div class="kpi" id="kpi4"><small>Highest disease risk</small><strong id="k4">-</strong><div class="d" id="d4"></div></div>
+        </div>
+
+        <div class="two" id="trends">
+          <div class="panel"><h2>Temperature and humidity</h2><p>Latest readings from the field.</p><div class="cv"><canvas id="c1"></canvas></div></div>
+          <div class="panel"><h2>Soil moisture</h2><p>Green is healthy, amber is too dry, red is too wet.</p><div class="cv"><canvas id="c2"></canvas></div></div>
+        </div>
+
+        <div class="tbl" id="risk">
+          <header><h2>Disease risk</h2><p>Estimated from current temperature, humidity and soil moisture.</p></header>
+          <div id="rows"></div>
+        </div>
+      </div>
+      <footer>An estimate to guide your checks, not a diagnosis. <span id="src"></span></footer>
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const WORD = { low:'Low', medium:'Watch', high:'High' };
+async function getJSON(u) { const r = await fetch(u); if (!r.ok) { const e = new Error('x'); e.status = r.status; throw e; } return r.json(); }
+
+function delta(cur, prev, unit) {
+  if (prev == null) return 'First reading';
+  const d = cur - prev, a = d > 0.049 ? '▲' : d < -0.049 ? '▼' : '–';
+  return `${a} ${Math.abs(d).toFixed(1)}${unit} vs last reading`;
+}
+
+const soilColor = v => v < 30 ? '#d97706' : v > 75 ? '#dc2626' : '#16a34a';
+let c1, c2;
+const grid = { color:'#eeeef0' };
+function charts(rows) {
+  const lab = rows.map(r => new Date(r.ts).toLocaleTimeString([], { hour:'2-digit', minute:'2-digit' }));
+  const lines = [
+    { label:'Temperature (°C)', data:rows.map(r => r.temp), borderColor:'#ea580c', borderWidth:2, pointRadius:0, tension:.25 },
+    { label:'Humidity (%)', data:rows.map(r => r.hum), borderColor:'#2563eb', borderWidth:2, pointRadius:0, tension:.25 },
+  ];
+  const last = rows.slice(-14);
+  const bars = [{ data:last.map(r => r.soil), backgroundColor:last.map(r => soilColor(r.soil)), borderRadius:3 }];
+  const bl = last.map(r => new Date(r.ts).toLocaleTimeString([], { hour:'2-digit', minute:'2-digit' }));
+  if (!c1) {
+    const opt = { responsive:true, maintainAspectRatio:false, animation:false };
+    c1 = new Chart($('c1'), { type:'line', data:{ labels:lab, datasets:lines },
+      options:{ ...opt, plugins:{ legend:{ position:'bottom', labels:{ boxWidth:12, boxHeight:2 } } },
+                scales:{ x:{ grid:{ display:false }, ticks:{ maxTicksLimit:5 } }, y:{ grid } } } });
+    c2 = new Chart($('c2'), { type:'bar', data:{ labels:bl, datasets:bars },
+      options:{ ...opt, plugins:{ legend:{ display:false } },
+                scales:{ x:{ grid:{ display:false }, ticks:{ maxTicksLimit:5 } }, y:{ min:0, max:100, grid } } } });
+  } else {
+    c1.data.labels = lab; c1.data.datasets.forEach((d, i) => d.data = lines[i].data); c1.update();
+    c2.data.labels = bl; c2.data.datasets[0].data = bars[0].data; c2.data.datasets[0].backgroundColor = bars[0].backgroundColor; c2.update();
+  }
+}
+
+function render(pred, rows) {
+  const r = pred.reading, top = pred.risks[0], p = rows.length > 1 ? rows[rows.length - 2] : null;
+  $('k1').textContent = r.temp.toFixed(1) + ' °C';  $('d1').textContent = delta(r.temp, p && p.temp, ' °C');
+  $('k2').textContent = r.hum.toFixed(0) + '%';     $('d2').textContent = delta(r.hum, p && p.hum, '%');
+  $('k3').textContent = r.soil.toFixed(0) + '%';    $('d3').textContent = delta(r.soil, p && p.soil, '%');
+  $('k1').style.color = r.temp < 10 ? '#2563eb' : r.temp > 32 ? '#dc2626' : '#16a34a';
+  $('k2').style.color = r.hum >= 90 ? '#dc2626' : (r.hum >= 80 || r.hum < 40) ? '#d97706' : '#16a34a';
+  $('k3').style.color = soilColor(r.soil);
+  $('k4').textContent = top.percent.toFixed(0) + '%'; $('d4').textContent = top.name + ' · ' + WORD[top.level];
+
+  const al = $('alert');
+  al.hidden = top.level === 'low';
+  al.className = 'alert lv-' + top.level;
+  if (!al.hidden) al.textContent = top.name + (top.level === 'high' ? ' risk is high. ' : ' risk is rising. ') + top.why + ' ' + top.action;
+  $('kpi4').className = 'kpi lv-' + top.level;
+
+  $('rows').innerHTML = pred.risks.map(k => `
+    <div class="trow lv-${k.level}">
+      <div><div class="nm">${esc(k.name)}</div><div class="why">${esc(k.why)}</div>${k.action ? `<div class="act">${esc(k.action)}</div>` : ''}</div>
+      <div class="meter"><div class="bar"><i style="width:${k.percent}%"></i></div><b>${k.percent.toFixed(0)}%</b></div>
+      <span class="badge ${k.level}">${WORD[k.level]}</span>
+    </div>`).join('');
+
+  const age = (Date.now() - new Date(r.ts).getTime()) / 1000, st = $('st');
+  st.className = 'st ' + (age < 120 ? 'live' : 'stale');
+  st.lastChild.textContent = age < 120 ? 'Sensors live' : 'No data for ' + Math.round(age / 60) + ' min';
+  $('src').textContent = pred.source === 'model' ? 'Estimated by the trained model.' : 'Estimated from condition rules.';
+  charts(rows);
+}
+
+async function refresh() {
+  try {
+    const [pred, rows] = await Promise.all([getJSON('/predict'), getJSON('/readings?limit=60')]);
+    $('msg').hidden = true; $('content').hidden = false; render(pred, rows);
+  } catch (e) {
+    $('st').className = 'st stale';
+    if (e.status === 404) {
+      $('content').hidden = true; $('msg').hidden = false;
+      $('msg').textContent = 'No readings yet. Switch on the sensor device and wait a few seconds.';
+      $('st').lastChild.textContent = 'Waiting for first reading';
+    } else { $('st').lastChild.textContent = 'Server unreachable, retrying'; }
+  }
+}
+refresh(); setInterval(refresh, 10000);
+</script>
+</body>
+</html>
