@@ -82,6 +82,11 @@
           <div class="panel"><h2>Soil moisture</h2><p>Green is healthy, amber is too dry, red is too wet.</p><div class="cv"><canvas id="c2"></canvas></div></div>
         </div>
 
+        <div class="two">
+          <div class="panel"><h2>Risk share by disease</h2><p>Which diseases make up the current risk.</p><div class="cv"><canvas id="c3"></canvas></div></div>
+          <div class="panel"><h2>Soil condition</h2><p>Share of recent readings that were healthy, too dry or too wet.</p><div class="cv"><canvas id="c4"></canvas></div></div>
+        </div>
+
         <div class="tbl" id="risk">
           <header><h2>Disease risk</h2><p>Estimated from current temperature, humidity and soil moisture.</p></header>
           <div id="rows"></div>
@@ -110,8 +115,8 @@ const grid = { color:'#eeeef0' };
 function charts(rows) {
   const lab = rows.map(r => new Date(r.ts).toLocaleTimeString([], { hour:'2-digit', minute:'2-digit' }));
   const lines = [
-    { label:'Temperature (°C)', data:rows.map(r => r.temp), borderColor:'#ea580c', borderWidth:2, pointRadius:0, tension:.25 },
-    { label:'Humidity (%)', data:rows.map(r => r.hum), borderColor:'#2563eb', borderWidth:2, pointRadius:0, tension:.25 },
+    { label:'Temperature (°C)', data:rows.map(r => r.temp), borderColor:'#ea580c', borderWidth:2, pointRadius:rows.length < 20 ? 3 : 0, tension:.25 },
+    { label:'Humidity (%)', data:rows.map(r => r.hum), borderColor:'#2563eb', borderWidth:2, pointRadius:rows.length < 20 ? 3 : 0, tension:.25 },
   ];
   const last = rows.slice(-14);
   const bars = [{ data:last.map(r => r.soil), backgroundColor:last.map(r => soilColor(r.soil)), borderRadius:3 }];
@@ -128,6 +133,21 @@ function charts(rows) {
     c1.data.labels = lab; c1.data.datasets.forEach((d, i) => d.data = lines[i].data); c1.update();
     c2.data.labels = bl; c2.data.datasets[0].data = bars[0].data; c2.data.datasets[0].backgroundColor = bars[0].backgroundColor; c2.update();
   }
+}
+
+let c3, c4;
+const LVC = { low:'#16a34a', medium:'#d97706', high:'#dc2626' };
+function pies(pred, rows) {
+  const rk = pred.risks.filter(k => k.percent > 0);
+  const d3 = rk.length
+    ? { labels: rk.map(k => k.name + ' ' + k.percent.toFixed(0) + '%'), datasets:[{ data: rk.map(k => k.percent), backgroundColor: rk.map(k => LVC[k.level]), borderColor:'#fff', borderWidth:2 }] }
+    : { labels:['No risk detected'], datasets:[{ data:[1], backgroundColor:['#d4d4d8'], borderColor:'#fff', borderWidth:2 }] };
+  const cnt = [0, 0, 0];
+  rows.forEach(r => cnt[r.soil < 30 ? 1 : r.soil > 75 ? 2 : 0]++);
+  const d4 = { labels:['Healthy', 'Too dry', 'Too wet'], datasets:[{ data:cnt, backgroundColor:['#16a34a', '#d97706', '#dc2626'], borderColor:'#fff', borderWidth:2 }] };
+  const opt = { responsive:true, maintainAspectRatio:false, animation:false, plugins:{ legend:{ position:'right', labels:{ boxWidth:12 } } } };
+  if (!c3) { c3 = new Chart($('c3'), { type:'pie', data:d3, options:opt }); c4 = new Chart($('c4'), { type:'pie', data:d4, options:opt }); }
+  else { c3.data = d3; c3.update(); c4.data = d4; c4.update(); }
 }
 
 function render(pred, rows) {
@@ -158,6 +178,7 @@ function render(pred, rows) {
   st.lastChild.textContent = age < 120 ? 'Sensors live' : 'No data for ' + Math.round(age / 60) + ' min';
   $('src').textContent = pred.source === 'model' ? 'Estimated by the trained model.' : 'Estimated from condition rules.';
   charts(rows);
+  pies(pred, rows);
 }
 
 async function refresh() {
