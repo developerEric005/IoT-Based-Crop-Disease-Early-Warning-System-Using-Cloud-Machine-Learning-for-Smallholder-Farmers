@@ -38,6 +38,7 @@
   .tbl h2 { margin:0; font-size:15px; font-weight:600; } .tbl header p { margin:2px 0 0; color:var(--mut); font-size:13px; }
   .trow { display:grid; grid-template-columns:1.6fr 1fr 90px; gap:16px; align-items:center; padding:13px 16px; border-bottom:1px solid var(--line); }
   .trow:last-child { border-bottom:0; }
+  .sw { display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:8px; }
   .nm { font-weight:500; } .why { color:var(--mut); font-size:13px; } .act { font-size:13px; margin-top:2px; }
   .meter { display:flex; align-items:center; gap:10px; } .meter b { font-weight:600; min-width:38px; text-align:right; }
   .bar { flex:1; height:8px; background:#f0f0f2; border-radius:4px; overflow:hidden; }
@@ -136,11 +137,11 @@ function charts(rows) {
 }
 
 let c3, c4;
-const LVC = { low:'#16a34a', medium:'#d97706', high:'#dc2626' };
+const DC = { late_blight:'#2563eb', early_blight:'#9333ea', powdery_mildew:'#0d9488', gray_mold:'#64748b', root_rot:'#a16207' };
 function pies(pred, rows) {
   const rk = pred.risks.filter(k => k.percent > 0);
   const d3 = rk.length
-    ? { labels: rk.map(k => k.name + ' ' + k.percent.toFixed(0) + '%'), datasets:[{ data: rk.map(k => k.percent), backgroundColor: rk.map(k => LVC[k.level]), borderColor:'#fff', borderWidth:2 }] }
+    ? { labels: rk.map(k => k.name + ' ' + k.percent.toFixed(0) + '%'), datasets:[{ data: rk.map(k => k.percent), backgroundColor: rk.map(k => DC[k.disease]), borderColor:'#fff', borderWidth:2 }] }
     : { labels:['No risk detected'], datasets:[{ data:[1], backgroundColor:['#d4d4d8'], borderColor:'#fff', borderWidth:2 }] };
   const cnt = [0, 0, 0];
   rows.forEach(r => cnt[r.soil < 30 ? 1 : r.soil > 75 ? 2 : 0]++);
@@ -168,7 +169,7 @@ function render(pred, rows) {
 
   $('rows').innerHTML = pred.risks.map(k => `
     <div class="trow lv-${k.level}">
-      <div><div class="nm">${esc(k.name)}</div><div class="why">${esc(k.why)}</div>${k.action ? `<div class="act">${esc(k.action)}</div>` : ''}</div>
+      <div><div class="nm"><i class="sw" style="background:${DC[k.disease]}"></i>${esc(k.name)}</div><div class="why">${esc(k.why)}</div>${k.action ? `<div class="act">${esc(k.action)}</div>` : ''}</div>
       <div class="meter"><div class="bar"><i style="width:${k.percent}%"></i></div><b>${k.percent.toFixed(0)}%</b></div>
       <span class="badge ${k.level}">${WORD[k.level]}</span>
     </div>`).join('');
