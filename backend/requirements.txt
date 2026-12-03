@@ -1,9 +1,10 @@
 fastapi
 uvicorn[standard]
 paho-mqtt>=2.0
+SQLAlchemy>=2.0
+psycopg2-binary
 pydantic
 pandas
 joblib
 # Use the same scikit-learn version you trained with in Colab:
-# run `import sklearn; print(sklearn.__version__)` there, then pin it here, e.g. scikit-learn==1.6.1
 scikit-learn==1.6.1

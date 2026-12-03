@@ -88,6 +88,11 @@
           <div class="panel"><h2>Soil condition</h2><p>Share of recent readings that were healthy, too dry or too wet.</p><div class="cv"><canvas id="c4"></canvas></div></div>
         </div>
 
+        <div class="tbl" id="summary" hidden>
+          <header><h2>Last 24 hours</h2><p>Statistics, and how reliably the device is delivering data.</p></header>
+          <div id="sumrows"></div>
+        </div>
+
         <div class="tbl" id="risk">
           <header><h2>Disease risk</h2><p>Estimated from current temperature, humidity and soil moisture.</p></header>
           <div id="rows"></div>
@@ -174,7 +179,7 @@ function render(pred, rows) {
       <span class="badge ${k.level}">${WORD[k.level]}</span>
     </div>`).join('');
 
-  const age = (Date.now() - new Date(r.ts).getTime()) / 1000, st = $('st');
+  const age = (Date.now() - new Date(r.recv || r.ts).getTime()) / 1000, st = $('st');
   st.className = 'st ' + (age < 120 ? 'live' : 'stale');
   st.lastChild.textContent = age < 120 ? 'Sensors live' : 'No data for ' + Math.round(age / 60) + ' min';
   $('src').textContent = pred.source === 'model' ? 'Estimated by the trained model.' : 'Estimated from condition rules.';
@@ -182,10 +187,28 @@ function render(pred, rows) {
   pies(pred, rows);
 }
 
+async function loadSummary() {
+  try {
+    const [s, m] = await Promise.all([getJSON('/summary'), getJSON('/metrics')]);
+    const rg = (o, u) => `Min ${o.min}${u}, average ${o.avg}${u}, max ${o.max}${u}`;
+    const items = [
+      ['Temperature', rg(s.temp, ' °C')], ['Humidity', rg(s.hum, '%')], ['Soil moisture', rg(s.soil, '%')],
+      ['High-risk readings', s.high_risk_readings + ' of ' + s.count],
+      ['Data delivery', m.delivery_pct == null ? 'Not enough data yet' : m.delivery_pct + '% arrived (' + m.received + ' of ' + m.expected + ' expected)'],
+      ['Average delay', m.latency_avg_s == null ? 'Not enough data yet' : m.latency_avg_s + ' s from sensor to cloud'],
+      ['Recovered after offline', m.buffered_readings + ' readings were stored on the device, then uploaded'],
+    ];
+    $('sumrows').innerHTML = items.map(([a, b]) => `<div class="trow"><div class="nm">${esc(a)}</div><div class="why">${esc(b)}</div><span></span></div>`).join('');
+    $('summary').hidden = false;
+  } catch (e) { $('summary').hidden = true; }
+}
+let tick = 0;
+
 async function refresh() {
   try {
     const [pred, rows] = await Promise.all([getJSON('/predict'), getJSON('/readings?limit=60')]);
     $('msg').hidden = true; $('content').hidden = false; render(pred, rows);
+    if (tick++ % 6 === 0) loadSummary();
   } catch (e) {
     $('st').className = 'st stale';
     if (e.status === 404) {

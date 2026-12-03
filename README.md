@@ -1,62 +1,62 @@
 # Crop Disease Monitoring System
 
-ESP32 (DHT22 + soil moisture) → MQTT + HTTP → FastAPI + SQLite → disease model → phone dashboard
+ESP32 (DHT22 + soil moisture) → local storage + MQTT + HTTP → FastAPI + Postgres → disease model → phone dashboard
 
 ```
-crop-disease-system/
-├── esp32/esp32_firmware.ino      sensor node
-└── backend/
-    ├── main.py                   API, MQTT subscriber, prediction
-    ├── static/index.html         farmer dashboard
-    ├── requirements.txt
-    └── disease_model.joblib      (you add this from the Colab notebook)
+esp32/esp32_firmware.ino      sensor node (averaging, local storage, recovery, deep sleep)
+backend/main.py               API, MQTT subscriber, database, prediction, summary, metrics
+backend/static/index.html     dashboard
+backend/disease_model.joblib  trained model (from the Colab notebook)
 ```
 
-## 1. Run locally (test first)
+## Run locally
+
 ```bash
-cd backend
-pip install -r requirements.txt
-export API_KEY=change-me          # Windows PowerShell: $env:API_KEY="change-me"
-uvicorn main:app --reload
-```
-Open http://127.0.0.1:8000. It shows "Waiting for the first sensor reading" until data arrives.
-Send a test reading:
-```bash
-curl -X POST http://127.0.0.1:8000/readings -H "Content-Type: application/json" \
-  -H "x-api-key: change-me" -d '{"temp":18,"hum":95,"soil":70}'
+cd backend && pip install -r requirements.txt
+export API_KEY=change-me
+uvicorn main:app --reload        # uses a local SQLite file when DATABASE_URL is not set
 ```
 
-## 2. Add the trained model
-Run the Colab notebook, download `disease_model.joblib`, and put it in `backend/`.
-Without it, the dashboard still works using the same condition rules (it says "rule-based estimate").
-Pin the same `scikit-learn` version as Colab in `requirements.txt`.
+## Hosted database (Neon Postgres, free, no card)
 
-## 3. HiveMQ Cloud (MQTT broker)
-1. Create a free cluster at hivemq.com, then add credentials under Access Management.
-2. Note the host (`xxxx.s1.eu.hivemq.cloud`), port 8883, username, and password.
+1. Sign up at neon.com, create a project, and copy the connection string.
+2. In Render, add the environment variable `DATABASE_URL` with that string, then save and deploy.
+3. Open `/health`: it should say `"database": "postgresql"`. Data now survives redeploys.
 
-## 4. Deploy the backend on Render
-1. Push the project to GitHub. On render.com create a **Web Service**, root directory `backend`.
-2. Build command: `pip install -r requirements.txt`
-3. Start command: `uvicorn main:app --host 0.0.0.0 --port $PORT`
-4. Environment variables:
+## Environment variables (Render)
 
-| Name | Value |
-|---|---|
-| `API_KEY` | a long random secret (also goes in the ESP32 code) |
-| `MQTT_HOST`, `MQTT_USER`, `MQTT_PASS` | from HiveMQ (`MQTT_PORT` defaults to 8883) |
-| `DASH_USER`, `DASH_PASS` | farmer login for the dashboard (login is off if `DASH_PASS` is unset) |
+`API_KEY`, `DATABASE_URL`, `MQTT_HOST=broker.hivemq.com`, `MQTT_PORT=1883`, `MQTT_TOPIC` (same as the ESP32), `DASH_USER`, `DASH_PASS`.
 
-The farmer opens your Render link on a phone and logs in.
-Note: the free tier has no permanent disk and sleeps when idle, so SQLite data resets on redeploy and the first load can be slow. Fine for a demo; use a hosted database later.
+## API
 
-## 5. ESP32 / Wokwi
-1. Open `esp32/esp32_firmware.ino`, fill in the CONFIG block (Wi-Fi, HiveMQ, your Render URL, API key).
-2. Wokwi: ESP32 + DHT22 (SDA to GPIO 4) + potentiometer (SIG to GPIO 34). Add libraries `DHT sensor library` and `PubSubClient`.
-3. Real hardware: calibrate `SOIL_DRY` and `SOIL_WET` with the sensor in dry air and in water.
-4. MQTT sends every 10 s, HTTP every 60 s.
+| Endpoint                   | Purpose                                                       |
+| -------------------------- | ------------------------------------------------------------- |
+| `POST /readings`           | one reading (x-api-key header)                                |
+| `POST /readings/batch`     | readings recovered from the device's flash storage            |
+| `GET /readings`, `/latest` | history and newest reading                                    |
+| `GET /predict`             | disease risk % for the newest reading                         |
+| `GET /summary`             | 24 h min/avg/max, hourly averages, average and peak risk      |
+| `GET /metrics`             | delivery %, delay, duplicates, device memory, signal strength |
+| `GET /docs`                | interactive API documentation (use for screenshots)           |
 
-## Known limits (state these in your report)
-- Labels for the model come from condition ranges, not recorded outbreaks, so the model is a prototype.
-- TLS certificate checking is off on the ESP32 (`setInsecure`) for the demo; load the HiveMQ root certificate for production.
-- MQTT and HTTP readings both get stored, so the chart may show some near-duplicate points.
+## How the device handles failure
+
+- Every wake: read 5 samples, average, add a checksum and timestamp.
+- Wi-Fi up: upload any stored readings first, then send live over MQTT and confirmed over HTTP.
+- Not confirmed by the server: the reading is saved to flash (LittleFS) and uploaded on a later wake.
+- The server drops duplicates (same device and timestamp) and rejects bad checksums or out-of-range values.
+- Radio off and deep sleep between readings.
+
+## Tests to run and record for the report (Tasks 4, 5, 8)
+
+1. **Offline recovery:** wrong Wi-Fi password for 5 wakes (serial shows "Stored locally"), then fix it. Show the recovery lines, `/metrics` delivery %, and the dashboard filling in.
+2. **Delay:** `/metrics` → average delay, MQTT vs HTTP.
+3. **Resources:** copy the `[metrics]` serial lines (awake time, free heap, flash use).
+4. **Power:** measure current awake vs asleep with a USB power meter. Average current = (awake_ms × awake current + sleep_ms × sleep current) / cycle time.
+5. **Security:** show a wrong API key returning 401 and a bad checksum returning 422.
+
+## Known limits
+
+- The MQTT library used on the ESP32 sends QoS 0. Delivery is confirmed by the HTTP path.
+- The public MQTT broker is open and unencrypted, so a private broker with TLS is the next step.
+- Disease labels come from condition ranges, not recorded outbreaks.
